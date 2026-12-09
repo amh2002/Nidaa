@@ -137,7 +137,14 @@ private fun FittingColumn(
 
     SubcomposeLayout(modifier = modifier) { constraints ->
         val bounded = constraints.maxHeight != Constraints.Infinity
-        val limit = if (bounded) constraints.maxHeight else Int.MAX_VALUE / 2
+        // v2.2.2 (M): the slot now lives inside the home's scrolling column, so
+        // `maxHeight` IS Infinity there. The old `Int.MAX_VALUE / 2` stand-in
+        // for that case is larger than Compose can encode in Constraints
+        // (1073741823 > 2^24-1), which threw
+        // "Can't represent a width of X and height of Y in Constraints" the
+        // moment a text was measured against it. This cap is still far above
+        // any real widget stack.
+        val limit = if (bounded) constraints.maxHeight else UNBOUNDED_LIMIT
 
         var used = 0
         val placeables = ArrayList<Placeable>(candidates.size)
@@ -285,6 +292,9 @@ private fun MoonWidget(hijriDay: Int) {
         )
     }
 }
+
+/** Safe stand-in for "unbounded height" inside Compose's `Constraints` limits. */
+private const val UNBOUNDED_LIMIT = 100_000
 
 private fun IslamicEventTarget.labelRes(): Int = when (this) {
     IslamicEventTarget.RAMADAN -> R.string.event_ramadan

@@ -1,6 +1,8 @@
 package com.mawaqiti.plus
 
 import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -53,6 +55,9 @@ import com.mawaqiti.plus.ui.components.DockDestination
 import com.mawaqiti.plus.ui.components.NidaaDock
 import com.mawaqiti.plus.ui.components.NidaaSplash
 import com.mawaqiti.plus.ui.components.isArabicLocale
+import androidx.lifecycle.lifecycleScope
+import com.nidaa.prayer.update.SemanticVersion
+import com.mawaqiti.plus.notify.ClockWidgetProvider
 import com.mawaqiti.plus.notify.ClockWidgetUpdater
 import com.mawaqiti.plus.notify.NotificationScheduler
 import com.mawaqiti.plus.ui.screens.AboutDialog
@@ -79,6 +84,8 @@ import com.nidaa.prayer.update.UpdateManager
 import com.nidaa.prayer.update.UpdateState
 import com.nidaa.prayer.update.UpdatesStore
 
+import kotlinx.coroutines.launch
+
 class MainActivity : AppCompatActivity() {
 
     /** Incremented for every update-notification / banner deep link. */
@@ -94,6 +101,8 @@ class MainActivity : AppCompatActivity() {
         val viewModel: MawaqitiViewModel by viewModels()
         applyDebugPhase(intent, viewModel)
         applyDebugLayout(intent, viewModel)
+        applyDebugPinClockWidget(intent)
+        applyDebugSeedReminder(intent)
         setContent {
             val vm: MawaqitiViewModel = viewModel()
             val golden by vm.goldenPhase.collectAsState()
@@ -168,6 +177,65 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
+     * Debug-only widget placement hook, used by the v2.2.2 widget verification:
+     *
+     * ```
+     * adb shell am start -n com.nidaa.prayer/.MainActivity --ez nidaa_pin_widget true
+     * ```
+     *
+     * It asks the launcher to pin the clock widget through the platform's own
+     * `requestPinAppWidget` confirmation, so the widget can be placed on a
+     * headless emulator where a long-press + drag cannot be scripted. No-op in
+     * release builds, exactly like [applyDebugPhase].
+     */
+    private fun applyDebugPinClockWidget(intent: Intent?) {
+        if (!BuildConfig.DEBUG) return
+        if (intent?.getBooleanExtra(EXTRA_PIN_WIDGET, false) != true) return
+        runCatching {
+            val manager = getSystemService(AppWidgetManager::class.java) ?: return@runCatching
+            val provider = ComponentName(this, ClockWidgetProvider::class.java)
+            if (!manager.isRequestPinAppWidgetSupported) return@runCatching
+            manager.requestPinAppWidget(provider, null, null)
+        }
+    }
+
+    /**
+     * Debug-only reminder seed, used to verify the U flow on a device:
+     *
+     * ```
+     * adb shell am start -n com.nidaa.prayer/.MainActivity --ez nidaa_seed_reminder true
+     * ```
+     *
+     * It writes a pending 2.2.3 release anchored 13 hours ago into the updater's
+     * own store, then re-runs the same evaluation the app runs on resume, so the
+     * real policy (not a flag) decides to show the dialog. No-op in release
+     * builds, exactly like [applyDebugPhase].
+     */
+    private fun applyDebugSeedReminder(intent: Intent?) {
+        if (!BuildConfig.DEBUG) return
+        if (intent?.getBooleanExtra(EXTRA_SEED_REMINDER, false) != true) return
+        lifecycleScope.launch {
+            runCatching {
+                val store = UpdatesStore(this@MainActivity)
+                val release = ReleaseInfo(
+                    tag = "v2.2.3",
+                    version = SemanticVersion.parse("2.2.3") ?: return@runCatching,
+                    pageUrl = ReleaseInfo.RELEASES_PAGE,
+                    apkUrl = "https://github.com/amh2002/Nidaa/releases/latest/download/nidaa.apk",
+                    apkName = "nidaa.apk",
+                    sha256 = null
+                )
+                store.setPending(release)
+                store.anchorPendingUpdate(
+                    release,
+                    System.currentTimeMillis() - 13L * 60L * 60L * 1000L
+                )
+                UpdateManager.evaluateReminder(this@MainActivity)
+            }
+        }
+    }
+
+    /**
      * Debug-only phase pin: `adb shell am start -n com.nidaa.prayer/.MainActivity
      * --es nidaa_phase night|dawn|morning|afternoon|sunset` (or `auto` to clear).
      * The whole function is a no-op in release builds, and the manifest keeps
@@ -198,6 +266,12 @@ class MainActivity : AppCompatActivity() {
 
         /** Debug-only layout pin (`tv` / `mobile`). */
         const val EXTRA_LAYOUT = "nidaa_layout"
+
+        /** Debug-only: pin the clock widget (see [applyDebugPinClockWidget]). */
+        const val EXTRA_PIN_WIDGET = "nidaa_pin_widget"
+
+        /** Debug-only: seed a pending release so the reminder can be shot. */
+        const val EXTRA_SEED_REMINDER = "nidaa_seed_reminder"
 
         /** Explicit deep link from update notifications into «التحديثات». */
         const val EXTRA_OPEN_UPDATES = "nidaa_open_updates"

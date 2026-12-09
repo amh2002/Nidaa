@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.RemoteViews
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -100,22 +101,27 @@ object ClockWidgetUpdater {
         }
         // Deep Doze throttles even idle-safe alarms to about one per 9 minutes;
         // the heartbeat worker below is the second line of defence.
+        //
+        // ELAPSED_REALTIME_WAKEUP, not RTC_WAKEUP: the delay is measured once and
+        // then holds even if the wall clock is corrected afterwards (see
+        // WidgetTickPlanner for the measured boot-time case that froze 2.2.1).
         val plan = WidgetTickPlanner.plan(
-            nowMs = System.currentTimeMillis(),
+            nowWallMs = System.currentTimeMillis(),
+            nowElapsedMs = SystemClock.elapsedRealtime(),
             exactAllowed = NotificationScheduler.canScheduleExact(app)
         )
         runCatching {
             val pending = tickPendingIntent(app)
             if (plan.exact) {
                 manager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    plan.triggerAtMs,
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    plan.triggerAtElapsedMs,
                     pending
                 )
             } else {
                 manager.setWindow(
-                    AlarmManager.RTC_WAKEUP,
-                    plan.triggerAtMs,
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    plan.triggerAtElapsedMs,
                     plan.windowLengthMs,
                     pending
                 )
