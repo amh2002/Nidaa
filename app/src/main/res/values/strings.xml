@@ -218,6 +218,15 @@
     <string name="update_channel_desc">إشعار واحد عند توفر إصدار جديد من نداء.</string>
 
     <!-- beta20: install hardening, deep links and diagnosability -->
+    <!-- v2.2.2 (U3/U4): the polite 12-hour reminder and its three actions. -->
+    <string name="update_reminder_title">تحديث جديد لنداء</string>
+    <string name="update_reminder_body">الإصدار %1$s متاح. حدّث الآن، أو أجّل، أو تجاهل هذا الإصدار.</string>
+    <string name="update_reminder_now">تحديث الآن</string>
+    <string name="update_reminder_later">لاحقاً</string>
+    <string name="update_reminder_ignore">تجاهل هذا الإصدار</string>
+    <string name="update_reminder_notification_title">تحديث نداء متاح لك</string>
+    <string name="update_reminder_notification_body">توفر الإصدار %1$s منذ ساعات. اضغط لمراجعة التحديث.</string>
+
     <string name="update_ready_notification_title">التحديث جاهز للتثبيت</string>
     <string name="update_ready_notification_body">تم تنزيل %1$s والتحقق منه. اضغط للتثبيت الآن.</string>
 

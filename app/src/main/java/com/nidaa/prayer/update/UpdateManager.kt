@@ -43,6 +43,14 @@ object UpdateManager {
     private val _permissionPrompt = MutableStateFlow(0L)
     val permissionPrompt: StateFlow<Long> = _permissionPrompt.asStateFlow()
 
+    /**
+     * v2.2.2 (U2): the release whose 12-hour reminder window is open, or null.
+     * The foreground UI observes this and shows the three-action reminder; the
+     * background worker posts the matching notification through the same rule.
+     */
+    private val _reminder = MutableStateFlow<PendingUpdate?>(null)
+    val reminder: StateFlow<PendingUpdate?> = _reminder.asStateFlow()
+
     private var checkJob: Job? = null
     private var downloadJob: Job? = null
 
@@ -79,7 +87,10 @@ object UpdateManager {
                 val current = currentVersion
                 if (current != null && release.version > current) {
                     store.setPending(release)
+                    // v2.2.2 (U1): anchor the 12-hour window at first detection.
+                    store.anchorPendingUpdate(release, System.currentTimeMillis())
                     _state.value = UpdateState.Available(release)
+                    evaluateReminder(app)
                 } else {
                     store.setPending(null)
                     _state.value = UpdateState.UpToDate
@@ -263,6 +274,82 @@ object UpdateManager {
         val ok = started is InstallStart.Started
         Log.i(ApkInstaller.TAG, "MIUI reroute to system installer: ${if (ok) "started" else "failed"}")
         return ok
+    }
+
+    // ------------------------------------------------------- polite reminder
+
+    /**
+     * v2.2.2 (U2): re-reads the pending ledger and opens the reminder window
+     * when [UpdateReminderPolicy] says so. Called on every app resume, after a
+     * manual check and after the background worker found a release.
+     *
+     * Marking the reminder as shown happens HERE, once, so the dialog and the
+     * notification can never both appear twice for the same 12-hour window.
+     */
+    fun evaluateReminder(context: Context) {
+        val app = context.applicationContext
+        scope.launch {
+            val store = runCatching { UpdatesStore(app) }.getOrNull() ?: return@launch
+            val pending = runCatching { store.pendingUpdate() }.getOrNull()
+            val now = System.currentTimeMillis()
+            val due = UpdateReminderPolicy.shouldShowReminder(
+                pending = pending,
+                installedVersionCode = VersionCodes.of(BuildConfig.VERSION_NAME),
+                nowMs = now,
+                lastReminderAtMs = runCatching { store.lastReminderAtMs() }.getOrDefault(0L),
+                lastIgnoredVersionCode =
+                    runCatching { store.lastIgnoredVersionCode() }.getOrDefault(0L)
+            )
+            if (!due || pending == null) {
+                if (_reminder.value != null) _reminder.value = null
+                return@launch
+            }
+            if (_reminder.value?.remoteVersionCode == pending.remoteVersionCode) return@launch
+            runCatching { store.markReminderShown(now) }
+            _reminder.value = pending
+            // One surface at a time: the passive "available" notification goes
+            // away when the reminder takes over.
+            UpdateNotifier.cancelAvailable(app)
+        }
+    }
+
+    /** «تحديث الآن»: start the verified download right away. */
+    fun reminderUpdateNow(context: Context) {
+        val app = context.applicationContext
+        _reminder.value = null
+        scope.launch {
+            if (_state.value !is UpdateState.Available) {
+                if (_state.value is UpdateState.Idle || _state.value is UpdateState.UpToDate) {
+                    checkNow(app, manual = false)
+                }
+                for (attempt in 0 until 40) {
+                    if (_state.value is UpdateState.Available ||
+                        _state.value is UpdateState.Failed
+                    ) {
+                        break
+                    }
+                    kotlinx.coroutines.delay(250)
+                }
+            }
+            download(app)
+        }
+    }
+
+    /** «لاحقاً»: closes the reminder; the 12-hour window restarts. */
+    fun reminderLater() {
+        _reminder.value = null
+    }
+
+    /** «تجاهل هذا الإصدار»: never reminds about this release again. */
+    fun reminderIgnore(context: Context) {
+        val app = context.applicationContext
+        val pending = _reminder.value
+        _reminder.value = null
+        UpdateNotifier.cancelReminder(app)
+        if (pending == null) return
+        scope.launch {
+            runCatching { UpdatesStore(app).ignoreVersion(pending.remoteVersionCode) }
+        }
     }
 
     fun setEnabled(context: Context, enabled: Boolean) {

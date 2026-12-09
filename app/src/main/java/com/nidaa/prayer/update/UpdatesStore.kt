@@ -61,6 +61,46 @@ class UpdatesStore(context: Context) {
 
     suspend fun setEnabled(enabled: Boolean) = edit { it[Keys.enabled] = enabled }
 
+    // ------------------------------------------------- pending update (U1)
+
+    /** The release the owner has been told about, or null. */
+    suspend fun pendingUpdate(): PendingUpdate? =
+        PendingUpdate.fromStorage(preferences.first()[Keys.pendingUpdate])
+
+    /**
+     * Records a detected release. The anchor is kept while the SAME release
+     * stays pending, so repeatedly opening the app cannot push the 12-hour
+     * window forward.
+     */
+    suspend fun anchorPendingUpdate(release: ReleaseInfo, nowMs: Long) = edit { prefs ->
+        val code = VersionCodes.of(release.version.toString())
+        val existing = PendingUpdate.fromStorage(prefs[Keys.pendingUpdate])
+        val anchor = if (existing != null && existing.remoteVersionCode == code) {
+            existing.anchorAt
+        } else {
+            nowMs
+        }
+        prefs[Keys.pendingUpdate] = PendingUpdate(
+            remoteVersionCode = code,
+            remoteVersionName = release.version.toString(),
+            anchorAt = anchor
+        ).storageJson()
+    }
+
+    suspend fun setPendingUpdate(pending: PendingUpdate?) = edit { prefs ->
+        if (pending == null) prefs.remove(Keys.pendingUpdate)
+        else prefs[Keys.pendingUpdate] = pending.storageJson()
+    }
+
+    suspend fun lastReminderAtMs(): Long = preferences.first()[Keys.lastReminderAt] ?: 0L
+
+    suspend fun markReminderShown(nowMs: Long) = edit { it[Keys.lastReminderAt] = nowMs }
+
+    suspend fun lastIgnoredVersionCode(): Long =
+        preferences.first()[Keys.lastIgnoredVersionCode] ?: 0L
+
+    suspend fun ignoreVersion(versionCode: Long) = edit { it[Keys.lastIgnoredVersionCode] = versionCode }
+
     // ---------------------------------------------------------- install log
 
     /** Last user-initiated install attempt, or null when none was recorded. */
@@ -102,5 +142,10 @@ class UpdatesStore(context: Context) {
         val lastInstallStatus = intPreferencesKey("last_install_status")
         val lastInstallOutcome = stringPreferencesKey("last_install_outcome")
         val lastInstallMessage = stringPreferencesKey("last_install_message")
+        // v2.2.2 (U1): the polite-reminder ledger, same store as the delivered
+        // notification tag above.
+        val pendingUpdate = stringPreferencesKey("pending_update")
+        val lastReminderAt = longPreferencesKey("last_reminder_at_ms")
+        val lastIgnoredVersionCode = longPreferencesKey("last_ignored_version_code")
     }
 }

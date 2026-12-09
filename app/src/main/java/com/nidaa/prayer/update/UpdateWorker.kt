@@ -34,13 +34,31 @@ class UpdateWorker(
             val current = SemanticVersion.parse(BuildConfig.VERSION_NAME)
             if (current != null && release.version > current) {
                 store.setPending(release)
-                if (store.notifiedTag() != release.tag) {
-                    val language = SettingsRepository(context).settings.first().language
+                // v2.2.2 (U1/U2): keep the ledger anchored at first detection.
+                store.anchorPendingUpdate(release, now)
+                val language = SettingsRepository(context).settings.first().language
+                // The SAME rule the foreground dialog uses decides whether the
+                // 12-hour window is open; the notification is its background
+                // form, so a walk to the app never shows it twice.
+                val reminderDue = UpdateReminderPolicy.shouldShowReminder(
+                    pending = store.pendingUpdate(),
+                    installedVersionCode = VersionCodes.of(BuildConfig.VERSION_NAME),
+                    nowMs = now,
+                    lastReminderAtMs = store.lastReminderAtMs(),
+                    lastIgnoredVersionCode = store.lastIgnoredVersionCode()
+                )
+                if (reminderDue) {
+                    UpdateNotifier.notifyReminder(context, release, language)
+                    UpdateNotifier.cancelAvailable(context)
+                    store.markReminderShown(now)
+                    store.markNotified(release.tag)
+                } else if (store.notifiedTag() != release.tag) {
                     UpdateNotifier.notify(context, release, language)
                     store.markNotified(release.tag)
                 }
             } else {
                 store.setPending(null)
+                store.setPendingUpdate(null)
             }
             Result.success()
         } catch (error: Throwable) {

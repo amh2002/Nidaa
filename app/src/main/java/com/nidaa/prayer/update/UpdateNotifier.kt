@@ -29,8 +29,12 @@ object UpdateNotifier {
     const val CHANNEL_ID = "updates_v1"
     const val NOTIFICATION_ID = 7301
     const val READY_NOTIFICATION_ID = 7303
+
+    /** v2.2.2 (U4): the polite 12-hour reminder; deep-links to About. */
+    const val REMINDER_NOTIFICATION_ID = 7305
     private const val REQUEST_OPEN = 7302
     private const val REQUEST_READY = 7304
+    private const val REQUEST_REMINDER = 7306
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -71,13 +75,40 @@ object UpdateNotifier {
         )
     }
 
+    /**
+     * v2.2.2 (U3/U4): the reminder notification. One tap opens About, where the
+     * version, the release notes entry point and the install action live.
+     */
+    fun notifyReminder(context: Context, release: ReleaseInfo, language: AppLanguage) {
+        val localized = notificationsAllowed(context, language) ?: return
+        val body = localized.getString(R.string.update_reminder_notification_body, release.tag)
+        publish(
+            context = context,
+            requestCode = REQUEST_REMINDER,
+            notificationId = REMINDER_NOTIFICATION_ID,
+            title = localized.getString(R.string.update_reminder_notification_title),
+            body = body,
+            openIntent = openAboutIntent(context)
+        )
+    }
+
     fun cancelReady(context: Context) {
         NotificationManagerCompat.from(context).cancel(READY_NOTIFICATION_ID)
+    }
+
+    /** The passive «تحديث جديد متاح» ping. */
+    fun cancelAvailable(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    }
+
+    fun cancelReminder(context: Context) {
+        NotificationManagerCompat.from(context).cancel(REMINDER_NOTIFICATION_ID)
     }
 
     fun cancelAll(context: Context) {
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
         NotificationManagerCompat.from(context).cancel(READY_NOTIFICATION_ID)
+        NotificationManagerCompat.from(context).cancel(REMINDER_NOTIFICATION_ID)
     }
 
     /** Explicit deep link into the screen that hosts «التحديثات». */
@@ -85,6 +116,18 @@ object UpdateNotifier {
         Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(MainActivity.EXTRA_OPEN_UPDATES, true)
+        }
+
+    /**
+     * v2.2.2 (U4): explicit deep link to About. The activity reads
+     * [MainActivity.EXTRA_OPEN_ABOUT] in onCreate (cold start) AND in
+     * onNewIntent (warm start), so both paths build the same back stack:
+     * Home -> Settings -> About.
+     */
+    internal fun openAboutIntent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(MainActivity.EXTRA_OPEN_ABOUT, true)
         }
 
     /** IMMUTABLE + UPDATE_CURRENT, mandatory for API 23+. */
@@ -96,12 +139,13 @@ object UpdateNotifier {
         requestCode: Int,
         notificationId: Int,
         title: String,
-        body: String
+        body: String,
+        openIntent: Intent = openAppIntent(context)
     ) {
         val openApp = PendingIntent.getActivity(
             context,
             requestCode,
-            openAppIntent(context),
+            openIntent,
             contentPendingFlags()
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

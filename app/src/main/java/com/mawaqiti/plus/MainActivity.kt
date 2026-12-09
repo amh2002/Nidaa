@@ -65,6 +65,7 @@ import com.mawaqiti.plus.ui.screens.PrayerScreen
 import com.mawaqiti.plus.ui.screens.QiblaScreen
 import com.mawaqiti.plus.ui.screens.SettingsScreen
 import com.mawaqiti.plus.ui.screens.TvHomeScreen
+import com.mawaqiti.plus.ui.screens.UpdateReminderDialog
 import com.mawaqiti.plus.ui.theme.GoldenPalettes
 import com.mawaqiti.plus.ui.theme.GoldenPhase
 import com.mawaqiti.plus.ui.theme.GoldenSkyBackground
@@ -82,6 +83,9 @@ class MainActivity : AppCompatActivity() {
 
     /** Incremented for every update-notification / banner deep link. */
     private var openUpdatesSignal by mutableIntStateOf(0)
+
+    /** v2.2.2 (U4): incremented for every reminder-notification deep link. */
+    private var openAboutSignal by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -109,7 +113,8 @@ class MainActivity : AppCompatActivity() {
                     Box(Modifier.fillMaxSize()) {
                         MawaqitiApp(
                             viewModel = vm,
-                            openUpdatesSignal = openUpdatesSignal
+                            openUpdatesSignal = openUpdatesSignal,
+                            openAboutSignal = openAboutSignal
                         )
                         if (showSplash) {
                             NidaaSplash(onFinish = { showSplash = false })
@@ -138,13 +143,27 @@ class MainActivity : AppCompatActivity() {
         // The broadcast is package-scoped, and the provider renders on its own
         // receiver - the UI thread never waits for a bitmap render.
         ClockWidgetUpdater.requestRefresh(this)
+        // v2.2.2 (U2): every return to the foreground re-opens the reminder
+        // window if 12 hours have passed since the release was detected.
+        UpdateManager.evaluateReminder(this)
     }
 
-    /** Update notifications and the home banner deep-link to «التحديثات». */
+    /**
+     * Deep links into the app.
+     *
+     * The update notifications and the home banner land on «التحديثات»
+     * ([EXTRA_OPEN_UPDATES]); the polite reminder lands on About
+     * ([EXTRA_OPEN_ABOUT]). Both are consumed here so a rotation cannot replay
+     * them, and both run from onCreate (cold start) and onNewIntent (warm).
+     */
     private fun handleUpdateIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_OPEN_UPDATES, false) == true) {
             intent.removeExtra(EXTRA_OPEN_UPDATES)
             openUpdatesSignal++
+        }
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ABOUT, false) == true) {
+            intent.removeExtra(EXTRA_OPEN_ABOUT)
+            openAboutSignal++
         }
     }
 
@@ -182,13 +201,17 @@ class MainActivity : AppCompatActivity() {
 
         /** Explicit deep link from update notifications into «التحديثات». */
         const val EXTRA_OPEN_UPDATES = "nidaa_open_updates"
+
+        /** v2.2.2 (U4): explicit deep link from the reminder into About. */
+        const val EXTRA_OPEN_ABOUT = "nidaa_open_about"
     }
 }
 
 @Composable
 fun MawaqitiApp(
     viewModel: MawaqitiViewModel = viewModel(),
-    openUpdatesSignal: Int = 0
+    openUpdatesSignal: Int = 0,
+    openAboutSignal: Int = 0
 ) {
     val storedSettings by viewModel.settingsState.collectAsState()
     val settings = storedSettings ?: AppSettings()
@@ -273,6 +296,21 @@ fun MawaqitiApp(
             selectedTab = DockDestination.SETTINGS.tab
         }
     }
+
+    // v2.2.2 (U4): the reminder deep link. Home -> Settings -> About is the
+    // stack the owner asked for: About is a dialog over Settings, so back closes
+    // the dialog, the next back returns to Home through the existing handler.
+    LaunchedEffect(openAboutSignal) {
+        if (openAboutSignal > 0) {
+            showCityPicker = false
+            selectedTab = DockDestination.SETTINGS.tab
+            showAbout = true
+        }
+    }
+
+    // v2.2.2 (U2/U3): the polite reminder, driven by the updater's own state.
+    val reminder by UpdateManager.reminder.collectAsState()
+    LaunchedEffect(appContext) { UpdateManager.evaluateReminder(appContext) }
 
     BackHandler(enabled = selectedTab != DockDestination.HOME.tab) {
         selectedTab = DockDestination.HOME.tab
@@ -476,6 +514,18 @@ fun MawaqitiApp(
 
     if (showAbout) {
         AboutDialog(onDismiss = { showAbout = false })
+    }
+
+    reminder?.let { due ->
+        UpdateReminderDialog(
+            versionName = due.remoteVersionName,
+            onUpdateNow = {
+                UpdateManager.reminderUpdateNow(appContext)
+                selectedTab = DockDestination.SETTINGS.tab
+            },
+            onLater = { UpdateManager.reminderLater() },
+            onIgnore = { UpdateManager.reminderIgnore(appContext) }
+        )
     }
 
     if (showExactAlarmDialog && !exactAlarmAllowed) {
