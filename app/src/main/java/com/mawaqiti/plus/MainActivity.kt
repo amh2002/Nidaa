@@ -53,6 +53,7 @@ import com.mawaqiti.plus.ui.components.DockDestination
 import com.mawaqiti.plus.ui.components.NidaaDock
 import com.mawaqiti.plus.ui.components.NidaaSplash
 import com.mawaqiti.plus.ui.components.isArabicLocale
+import com.mawaqiti.plus.notify.ClockWidgetUpdater
 import com.mawaqiti.plus.notify.NotificationScheduler
 import com.mawaqiti.plus.ui.screens.AboutDialog
 import com.mawaqiti.plus.ui.screens.AdhkarCatalog
@@ -133,6 +134,10 @@ class MainActivity : AppCompatActivity() {
         // Returning from the "install unknown apps" system page resumes the
         // install that was waiting for permission.
         UpdateManager.resumeAfterPermission(this)
+        // v2.2.2 (W3): opening the app always revives a frozen clock widget.
+        // The broadcast is package-scoped, and the provider renders on its own
+        // receiver - the UI thread never waits for a bitmap render.
+        ClockWidgetUpdater.requestRefresh(this)
     }
 
     /** Update notifications and the home banner deep-link to «التحديثات». */

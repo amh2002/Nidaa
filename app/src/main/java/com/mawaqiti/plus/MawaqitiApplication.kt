@@ -1,9 +1,14 @@
 package com.mawaqiti.plus
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import androidx.core.content.ContextCompat
 import com.mawaqiti.plus.data.SettingsRepository
+import com.mawaqiti.plus.notify.ClockWidgetUpdater
 import com.mawaqiti.plus.notify.NotificationChannels
 import com.mawaqiti.plus.notify.NotificationScheduler
 import com.mawaqiti.plus.notify.WidgetUpdater
@@ -33,6 +38,34 @@ class MawaqitiApplication : Application() {
         NotificationScheduler.scheduleAllAsync(this)
         WidgetUpdater.updateAsync(this)
         syncUpdateSchedule()
+        // v2.2.2 (W2/W4): the clock widget's DATE_CHANGED receiver and its
+        // 15-minute safety net. Both are process-lifetime or persisted, so a
+        // killed process is repaired the next time Android starts us.
+        registerDateChangedReceiver()
+        ClockWidgetUpdater.ensureHeartbeat(this)
+    }
+
+    /**
+     * v2.2.2 (W2): `ACTION_DATE_CHANGED` is NOT on the implicit-broadcast
+     * exemption list, so a manifest receiver never sees it on targetSdk 24+.
+     * It is registered here instead, for as long as this process lives, and it
+     * runs the same refresh the manifest receivers run.
+     */
+    private val dateChangedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            ClockWidgetUpdater.refreshAll(context.applicationContext)
+        }
+    }
+
+    private fun registerDateChangedReceiver() {
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                dateChangedReceiver,
+                IntentFilter(Intent.ACTION_DATE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
     }
 
     /**

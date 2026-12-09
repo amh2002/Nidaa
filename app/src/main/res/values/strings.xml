@@ -325,6 +325,16 @@
     <string name="clock_widget_label">الساعة</string>
     <string name="clock_widget_description">ساعة كبيرة مع اسم اليوم بخط عربي، بخلفية شفافة</string>
     <string name="clock_widget_no_clock_app">لا يوجد تطبيق ساعة على الجهاز</string>
+
+    <!-- v2.2.2 (W6): the OEM background guidance card. One line per brand, all
+         of them short, so the card stays readable at every font scale. -->
+    <string name="widget_help_title">تحديث الودجت في الخلفية</string>
+    <string name="widget_help_refresh">إن توقف تحديث الودجت، افتح تطبيق نداء لتحديثه فوراً</string>
+    <string name="widget_help_huawei">هواوي: الإعدادات ← البطارية ← تشغيل التطبيقات ← نداء ← إدارة يدوياً وفعّل الخيارات الثلاثة</string>
+    <string name="widget_help_samsung">سامسونج: الإعدادات ← البطارية ← حدود استخدام الخلفية ← التطبيقات التي لا تدخل في السكون ← أضف نداء</string>
+    <string name="widget_help_xiaomi">شياومي: أداة الأمان ← التشغيل التلقائي ← فعّل نداء، ثم البطارية ← نداء ← لا قيود</string>
+    <string name="widget_help_oppo">أوبو/ريلمي: الإعدادات ← البطارية ← استخدام البطارية ← نداء ← اسمح بالتشغيل في الخلفية</string>
+    <string name="widget_help_footnote">قد تختلف تسميات القوائم قليلاً حسب إصدار النظام</string>
     <!-- beta28/beta29d: the seven Arabic weekday names the clock widget draws, in
          Calendar.DAY_OF_WEEK order (index = DAY_OF_WEEK - 1). The widget always
          uses these, never the device locale. Do not re-spell.

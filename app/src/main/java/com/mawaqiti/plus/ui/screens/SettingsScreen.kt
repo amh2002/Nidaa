@@ -963,6 +963,12 @@ fun SettingsList(
                                 )
                             }
                         }
+
+                        ItemGap()
+
+                        // v2.2.2 (W6): what to do when the system freezes the
+                        // widget in the background, brand by brand.
+                        WidgetHelpCard()
                     }
 
                     SettingsSection.ABOUT -> {
@@ -1048,6 +1054,44 @@ fun SettingsList(
         // Framework bottom padding: the About card is the last item.
         Spacer(Modifier.height(32.dp))
     }
+}
+
+/**
+ * v2.2.2 (W6): the OEM background-guidance card.
+ *
+ * One card, five short Arabic lines: the universal remedy first, then the four
+ * brand paths the owner asked for, then the mandatory footnote. Every label is
+ * a `strings.xml` entry; nothing here is a literal, and the whole card is one
+ * right-aligned column, so it renders correctly in RTL at every font scale.
+ */
+@Composable
+private fun WidgetHelpCard() {
+    val palette = skyPalette
+    SettingsCard(
+        title = stringResource(R.string.widget_help_title),
+        modifier = Modifier.testTag("settings_widget_help")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            HelpLine(R.string.widget_help_refresh, palette.text, bold = true)
+            HelpLine(R.string.widget_help_huawei, palette.textMuted)
+            HelpLine(R.string.widget_help_samsung, palette.textMuted)
+            HelpLine(R.string.widget_help_xiaomi, palette.textMuted)
+            HelpLine(R.string.widget_help_oppo, palette.textMuted)
+            Spacer(Modifier.height(2.dp))
+            HelpLine(R.string.widget_help_footnote, palette.textMuted, small = true)
+        }
+    }
+}
+
+@Composable
+private fun HelpLine(@StringRes res: Int, color: androidx.compose.ui.graphics.Color, bold: Boolean = false, small: Boolean = false) {
+    Text(
+        text = stringResource(res),
+        style = if (small) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        color = color,
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 /**
