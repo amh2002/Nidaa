@@ -22,6 +22,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.mawaqiti.plus.ui.home.HomeScale
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,7 +60,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -64,7 +69,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -145,22 +149,49 @@ fun PrayerScreen(
     )
     val scroll = rememberScrollState()
 
-    // beta25: the home is one region of two children - the unchanged scrollable
-    // list and the adaptive content slot under it.
+    // v2.2.2 (M1): the home fits itself to the window instead of scrolling
+    // content out of sight.
     //
-    // A weighted split cannot express this: `weight` divides the height before
-    // measuring, so two weighted children would each take half and the list
-    // would be clipped at the halfway line. This layout measures the list FIRST
-    // with the full window height; `verticalScroll` then reports
-    // min(contentHeight, windowHeight), which is exactly what is needed:
-    //   - content shorter than the window -> it keeps its natural height and the
-    //     slot is handed the remainder;
-    //   - content as tall as the window   -> the remainder is 0, the slot is
-    //     measured at 0 dp and composes nothing, and the list scrolls as before.
-    // The slot can therefore never push, clip or overlap the home content.
-    Layout(
-        content = {
-            Column(modifier = Modifier.verticalScroll(scroll)) {
+    // One pass measures the whole column at the owner's own scale and records
+    // its natural height; [HomeScale.scaleFor] then maps that height onto the
+    // height the window actually hands the screen:
+    //   - content fits               -> exactly 1.0, nothing changes;
+    //   - content is taller         -> the layout density is multiplied by the
+    //                                   exact ratio, so every dp and every sp
+    //                                   shrink together and the column really
+    //                                   becomes shorter (real re-layout, no
+    //                                   bitmap scaling, so the type stays crisp);
+    //   - ratio below the 0.70 floor -> the floor is applied and the column
+    //                                   scrolls, keeping the content order
+    //                                   (الذكر, عداد المناسبات, طور القمر).
+    // The natural height is captured once per content shape, at 1.0, so the two
+    // passes cannot oscillate.
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 18.dp)
+    ) {
+        val availablePx = constraints.maxHeight
+        val baseDensity = LocalDensity.current
+        var naturalPx by remember(homeDhikr, homeCountdown, homeMoonPhase, baseDensity) {
+            mutableIntStateOf(0)
+        }
+        val scale = HomeScale.scaleFor(naturalPx, availablePx)
+        val scaledDensity = remember(baseDensity, scale) {
+            Density(
+                density = baseDensity.density * scale,
+                fontScale = baseDensity.fontScale
+            )
+        }
+        CompositionLocalProvider(LocalDensity provides scaledDensity) {
+        Column(modifier = Modifier.fillMaxSize().verticalScroll(scroll)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { measured ->
+                        if (naturalPx == 0) naturalPx = measured.height
+                    }
+            ) {
                 Header(
                     city = city,
                     date = date,
@@ -210,36 +241,18 @@ fun PrayerScreen(
                 )
 
                 Spacer(Modifier.height(10.dp))
-            }
 
-            HomeContentSlot(
-                date = date,
-                dhikrEnabled = homeDhikr,
-                countdownEnabled = homeCountdown,
-                moonEnabled = homeMoonPhase,
-                modifier = Modifier.fillMaxWidth()
-            )
-        },
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 18.dp)
-    ) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val content = measurables.first().measure(
-            Constraints(maxWidth = width, maxHeight = constraints.maxHeight)
-        )
-        val leftover = (constraints.maxHeight - content.height).coerceAtLeast(0)
-        val slot = measurables.getOrNull(1)?.measure(
-            Constraints(
-                minWidth = width,
-                maxWidth = width,
-                minHeight = leftover,
-                maxHeight = leftover
-            )
-        )
-        layout(width, constraints.maxHeight) {
-            content.place(0, 0)
-            slot?.place(0, content.height)
+                HomeContentSlot(
+                    date = date,
+                    dhikrEnabled = homeDhikr,
+                    countdownEnabled = homeCountdown,
+                    moonEnabled = homeMoonPhase,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(10.dp))
+            }
+        }
         }
     }
 }
