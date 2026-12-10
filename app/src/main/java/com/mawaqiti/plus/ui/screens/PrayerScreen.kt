@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import com.mawaqiti.plus.ui.home.HomeFitMemory
 import com.mawaqiti.plus.ui.home.HomeScale
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -173,10 +175,26 @@ fun PrayerScreen(
     ) {
         val availablePx = constraints.maxHeight
         val baseDensity = LocalDensity.current
-        var naturalPx by remember(homeDhikr, homeCountdown, homeMoonPhase, baseDensity) {
-            mutableIntStateOf(0)
+        // v2.2.3 (fix 1): the measurement is keyed on the *shape* of the
+        // content (which slots are on, and the type scale), never on the window
+        // height, so a scroll or a rotation cannot throw the remembered height
+        // away.
+        val shape = HomeShape(
+            dhikr = homeDhikr,
+            countdown = homeCountdown,
+            moon = homeMoonPhase,
+            density = baseDensity.density,
+            fontScale = baseDensity.fontScale
+        )
+        var naturalPx by remember(shape) { mutableIntStateOf(0) }
+        // The scale the screen showed last, kept outside the composition: it
+        // survives the re-measure below, a return from another tab, and an
+        // activity recreation, so the first frame of a new visit paints at it
+        // instead of flashing 1.0.
+        val scale = HomeScale.renderScale(naturalPx, availablePx, HomeFitMemory.lastScale)
+        SideEffect {
+            if (HomeFitMemory.lastScale != scale) HomeFitMemory.lastScale = scale
         }
-        val scale = HomeScale.scaleFor(naturalPx, availablePx)
         val scaledDensity = remember(baseDensity, scale) {
             Density(
                 density = baseDensity.density * scale,
@@ -189,7 +207,16 @@ fun PrayerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onSizeChanged { measured ->
-                        if (naturalPx == 0) naturalPx = measured.height
+                        // v2.2.3 (fix 1): this frame may be laid out below 1.0,
+                        // so the reported height is divided back to the 1.0
+                        // height the next pass expects. One capture per shape,
+                        // so the two passes still cannot oscillate.
+                        if (naturalPx == 0) {
+                            naturalPx = HomeScale.naturalFromMeasurement(
+                                measured.height,
+                                scale
+                            )
+                        }
                     }
             ) {
                 Header(
@@ -1032,6 +1059,22 @@ internal fun rememberForegroundClock(): LocalTime {
     }
     return now
 }
+
+/**
+ * v2.2.3 (fix 1): what the remembered natural height depends on.
+ *
+ * It changes only when the content itself changes size - a home slot is
+ * toggled, the system font scale or the in-app multiplier moves, or the screen
+ * density changes - so the re-measure runs once per change and not on every
+ * new window height.
+ */
+private data class HomeShape(
+    val dhikr: Boolean,
+    val countdown: Boolean,
+    val moon: Boolean,
+    val density: Float,
+    val fontScale: Float
+)
 
 private fun Context.lifecycleOwnerOrNull(): LifecycleOwner? {
     var current: Context? = this
