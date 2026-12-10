@@ -167,9 +167,14 @@
             android:name=".notify.ClockWidgetLaunchReceiver"
             android:exported="false" />
 
+        <!-- v2.2.3 (fix 2): singleTop, so a deep link that arrives while the
+             app is already in front is delivered to the live instance through
+             onNewIntent instead of being dropped. The code always expected
+             this; the manifest never declared it. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:screenOrientation="portrait">
             <intent-filter>

@@ -103,6 +103,7 @@ class MainActivity : AppCompatActivity() {
         applyDebugLayout(intent, viewModel)
         applyDebugPinClockWidget(intent)
         applyDebugSeedReminder(intent)
+        applyDebugFontScale(intent, viewModel)
         setContent {
             val vm: MawaqitiViewModel = viewModel()
             val golden by vm.goldenPhase.collectAsState()
@@ -141,6 +142,7 @@ class MainActivity : AppCompatActivity() {
         val viewModel: MawaqitiViewModel by viewModels()
         applyDebugPhase(intent, viewModel)
         applyDebugLayout(intent, viewModel)
+        applyDebugFontScale(intent, viewModel)
     }
 
     override fun onResume() {
@@ -236,6 +238,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
+     * Debug-only in-app font multiplier, used by the v2.2.3 font-scale check:
+     *
+     * ```
+     * adb shell am start -n com.nidaa.prayer/.MainActivity --es nidaa_font_scale 1.2
+     * ```
+     *
+     * It changes the same stored setting the Settings screen writes, so the home
+     * re-measures through the real code path while it is already on screen. No-op
+     * in release builds, exactly like [applyDebugPhase].
+     */
+    private fun applyDebugFontScale(intent: Intent?, viewModel: MawaqitiViewModel) {
+        if (!BuildConfig.DEBUG) return
+        val raw = intent?.getStringExtra(EXTRA_FONT_SCALE) ?: return
+        val value = raw.toFloatOrNull() ?: return
+        viewModel.setFontScale(value)
+    }
+
+    /**
      * Debug-only phase pin: `adb shell am start -n com.nidaa.prayer/.MainActivity
      * --es nidaa_phase night|dawn|morning|afternoon|sunset` (or `auto` to clear).
      * The whole function is a no-op in release builds, and the manifest keeps
@@ -272,6 +292,9 @@ class MainActivity : AppCompatActivity() {
 
         /** Debug-only: seed a pending release so the reminder can be shot. */
         const val EXTRA_SEED_REMINDER = "nidaa_seed_reminder"
+
+        /** Debug-only: set the in-app font multiplier (see [applyDebugFontScale]). */
+        const val EXTRA_FONT_SCALE = "nidaa_font_scale"
 
         /** Explicit deep link from update notifications into «التحديثات». */
         const val EXTRA_OPEN_UPDATES = "nidaa_open_updates"
