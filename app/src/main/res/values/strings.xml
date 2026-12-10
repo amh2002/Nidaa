@@ -398,7 +398,7 @@
 
     <!-- beta30 TASK 2: Arabic-Indic numerals, home surfaces only. -->
     <string name="settings_numerals_title">الأرقام الهندية</string>
-    <string name="settings_numerals_desc">عرض أوقات الصلاة وعدّاد الوقت المتبقي بالأرقام العربية (٠١٢٣٤٥٦٧٨٩) على الشاشة الرئيسية فقط. تبقى أرقام الويدجت والإشعارات لاتينية كما هي.</string>
+    <string name="settings_numerals_desc">عرض أوقات الصلاة وعدّاد الوقت المتبقي والتاريخين في رأس الشاشة بالأرقام العربية (٠١٢٣٤٥٦٧٨٩) على الشاشة الرئيسية فقط. تبقى أرقام الويدجت والإشعارات لاتينية كما هي.</string>
 
     <!-- beta30 TASK 3: adhkar. The texts are verbatim and must not be edited,
          shortened or re-vocalized. Nothing in Kotlin carries these literals. -->

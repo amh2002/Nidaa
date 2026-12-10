@@ -62,17 +62,24 @@ object HijriDateFormatter {
     )
 
     /**
-     * Renders a Gregorian [date] as a Hijri line, always with Latin digits:
-     * Arabic `19 جمادى الآخرة 1448هـ`, English `19 Jumada al-Akhirah 1448 AH`.
+     * Renders a Gregorian [date] as a Hijri line: Arabic `19 جمادى الآخرة 1448هـ`,
+     * English `19 Jumada al-Akhirah 1448 AH`.
+     *
+     * v2.2.4 (verify1, fix 4): [arabicIndic] is the same «الأرقام الهندية» flag the
+     * home clock reads, so the header's Hijri line, the Gregorian line and the
+     * clock always show the same digits. It is applied to the finished string
+     * through [Numerals], never to the calendar values. Latin is the default, so
+     * the widget and the notifications keep their Western digits.
      */
-    fun format(date: LocalDate, isArabic: Boolean): String {
+    fun format(date: LocalDate, isArabic: Boolean, arabicIndic: Boolean = false): String {
         val hijri = toHijri(date)
         val month = monthName(hijri.month, isArabic)
-        return if (isArabic) {
+        val text = if (isArabic) {
             String.format(Locale.US, "%d %s %dهـ", hijri.day, month, hijri.year)
         } else {
             String.format(Locale.US, "%d %s %d AH", hijri.day, month, hijri.year)
         }
+        return if (arabicIndic) Numerals.toArabicIndic(text) else text
     }
 
     /** Gregorian → Hijri using java.time first, then Android ICU. */

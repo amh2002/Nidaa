@@ -82,6 +82,7 @@ import com.mawaqiti.plus.engine.table.TableDay
 import com.mawaqiti.plus.engine.table.TableEvent
 import com.mawaqiti.plus.format.ClockFormat
 import com.mawaqiti.plus.format.HijriDateFormatter
+import com.mawaqiti.plus.format.Numerals
 import com.mawaqiti.plus.format.TimeFormatter
 import com.mawaqiti.plus.ui.components.GlassCard
 import com.mawaqiti.plus.ui.components.HomeContentSlot
@@ -224,6 +225,7 @@ fun PrayerScreen(
                     date = date,
                     isArabic = isArabic,
                     palette = palette,
+                    arabicIndic = arabicIndic,
                     onChooseCity = onChooseCity,
                     onOpenAbout = onOpenAbout
                 )
@@ -290,6 +292,7 @@ private fun Header(
     date: LocalDate,
     isArabic: Boolean,
     palette: SkyPalette,
+    arabicIndic: Boolean,
     onChooseCity: () -> Unit,
     onOpenAbout: () -> Unit
 ) {
@@ -319,9 +322,14 @@ private fun Header(
     Spacer(Modifier.height(6.dp))
 
     // beta10: one row, two halves. In RTL the Hijri date (first child) sits at
-    // the right and the Gregorian date at the left; each is centred inside its
-    // half. `autoSize` shrinks the text on narrow screens instead of wrapping
-    // or ellipsizing, and `maxLines = 1` guarantees a single line.
+    // the right and the Gregorian date at the left.
+    // v2.2.4 (verify1, fix 4): each text is anchored to its OUTER edge - the
+    // Hijri to the start (right in RTL), the Gregorian to the end (left in RTL) -
+    // instead of being centred in its half, so the two dates sit under the
+    // wordmark and the city chip. `autoSize` shrinks the text on narrow screens
+    // instead of wrapping or ellipsizing, `maxLines = 1` guarantees a single
+    // line, and each text stays inside its own weighted half, so no overlap is
+    // possible.
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -329,12 +337,12 @@ private fun Header(
         // `date` is the ViewModel's local "today", so both lines roll over
         // together at local midnight. Hijri is computational (Umm al-Qura).
         Text(
-            text = HijriDateFormatter.format(date, isArabic),
+            text = HijriDateFormatter.format(date, isArabic, arabicIndic),
             style = MaterialTheme.typography.bodySmall,
             color = palette.textMuted,
             maxLines = 1,
             softWrap = false,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Start,
             autoSize = TextAutoSize.StepBased(
                 minFontSize = 8.sp,
                 maxFontSize = MaterialTheme.typography.bodySmall.fontSize
@@ -344,12 +352,12 @@ private fun Header(
                 .starTextExclusion("home_hijri_date")
         )
         Text(
-            text = date.format(dateFormatter(isArabic)),
+            text = gregorianDateText(date, isArabic, arabicIndic),
             style = MaterialTheme.typography.bodyMedium,
             color = palette.textMuted,
             maxLines = 1,
             softWrap = false,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.End,
             autoSize = TextAutoSize.StepBased(
                 minFontSize = 8.sp,
                 maxFontSize = MaterialTheme.typography.bodyMedium.fontSize
@@ -1014,6 +1022,17 @@ internal fun dateFormatter(isArabic: Boolean): DateTimeFormatter {
     val locale = if (isArabic) Locale.forLanguageTag("ar") else Locale.ENGLISH
     val pattern = if (isArabic) "EEEE، d MMMM yyyy" else "EEEE, d MMMM yyyy"
     return DateTimeFormatter.ofPattern(pattern, locale).withDecimalStyle(DecimalStyle.STANDARD)
+}
+
+/**
+ * v2.2.4 (verify1, fix 4): the Gregorian header line and the Hijri header line
+ * share one digit policy - the «الأرقام الهندية» flag the clock already reads.
+ * Both are formatted with Latin digits first, then rewritten by [Numerals] when
+ * the setting is on, so the three home lines can never disagree.
+ */
+internal fun gregorianDateText(date: LocalDate, isArabic: Boolean, arabicIndic: Boolean): String {
+    val text = date.format(dateFormatter(isArabic))
+    return if (arabicIndic) Numerals.toArabicIndic(text) else text
 }
 
 /**

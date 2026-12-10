@@ -122,6 +122,25 @@ class HijriDateFormatterTest {
         )
     }
 
+    /**
+     * v2.2.4 (verify1, fix 4): the header's Hijri line follows the same
+     * «الأرقام الهندية» policy as the clock, and switching the policy changes
+     * only the glyphs - the shape of the line never changes.
+     */
+    @Test
+    fun arabicIndicPolicyKeepsTheLineShape() {
+        val date = LocalDate.of(2026, 12, 10)
+
+        assertEquals("1 رجب 1448هـ", HijriDateFormatter.format(date, true, arabicIndic = false))
+        assertEquals("١ رجب ١٤٤٨هـ", HijriDateFormatter.format(date, true, arabicIndic = true))
+        assertEquals("1 Rajab 1448 AH", HijriDateFormatter.format(date, false, arabicIndic = false))
+        assertEquals("١ Rajab ١٤٤٨ AH", HijriDateFormatter.format(date, false, arabicIndic = true))
+
+        // The Arabic-Indic line carries no Latin digit at all.
+        val indic = HijriDateFormatter.format(date, true, arabicIndic = true)
+        assertFalse(indic, indic.any { it in '0'..'9' })
+    }
+
     @Test
     fun monthArgumentIsValidated() {
         for (bad in listOf(0, 13, -1)) {
