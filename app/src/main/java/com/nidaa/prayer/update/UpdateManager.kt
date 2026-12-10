@@ -301,7 +301,17 @@ object UpdateManager {
                     runCatching { store.lastIgnoredVersionCode() }.getOrDefault(0L)
             )
             if (!due || pending == null) {
-                if (_reminder.value != null) _reminder.value = null
+                // v2.2.4 (verify1, B7): do not close a reminder that belongs to
+                // the release which is still pending. Arming the dialog marks the
+                // 12-hour window as used, so the very next evaluation (the one
+                // the UI runs on the same frame) sees "not due" and used to set
+                // the reminder back to null, and the dialog vanished before the
+                // owner could read it. Only a gone or different release closes it.
+                if (pending == null ||
+                    _reminder.value?.remoteVersionCode != pending.remoteVersionCode
+                ) {
+                    if (_reminder.value != null) _reminder.value = null
+                }
                 return@launch
             }
             if (_reminder.value?.remoteVersionCode == pending.remoteVersionCode) return@launch

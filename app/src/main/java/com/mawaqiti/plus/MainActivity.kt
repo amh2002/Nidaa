@@ -219,9 +219,18 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             runCatching {
                 val store = UpdatesStore(this@MainActivity)
+                // v2.2.4 (verify1, B7): seed one patch ABOVE the running build.
+                // The old fixed 2.2.3 tag equalled the installed version, so
+                // UpdateManager's real "is it newer?" test rejected it and the
+                // reminder could never be observed on a 2.2.3 build.
+                val current = SemanticVersion.parse(BuildConfig.VERSION_NAME)
+                    ?: return@runCatching
+                val seeded = SemanticVersion.parse(
+                    "${current.major}.${current.minor}.${current.patch + 1}"
+                ) ?: return@runCatching
                 val release = ReleaseInfo(
-                    tag = "v2.2.3",
-                    version = SemanticVersion.parse("2.2.3") ?: return@runCatching,
+                    tag = "v$seeded",
+                    version = seeded,
                     pageUrl = ReleaseInfo.RELEASES_PAGE,
                     apkUrl = "https://github.com/amh2002/Nidaa/releases/latest/download/nidaa.apk",
                     apkName = "nidaa.apk",
